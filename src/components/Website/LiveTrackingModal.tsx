@@ -17,8 +17,17 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useLogistics } from '@/context/LogisticsContext';
-import LeafletMap from '@/components/Map/LeafletMap';
+import dynamic from 'next/dynamic';
 import { TripStatus } from '@/types/logistics';
+
+const LeafletMap = dynamic(() => import('@/components/Map/LeafletMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="h-64 w-full bg-slate-900 rounded-2xl flex items-center justify-center text-slate-500 animate-pulse text-sm">
+      Loading Live Map...
+    </div>
+  ),
+});
 
 interface LiveTrackingModalProps {
   isOpen: boolean;

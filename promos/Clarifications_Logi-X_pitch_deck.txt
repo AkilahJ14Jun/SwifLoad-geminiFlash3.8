@@ -1,0 +1,33 @@
+Here are the clear answers to each of your four questions, along with the changes made to the deck:
+
+1. Slide #8 — What do "yard" and "dispatch lab" mean?
+These came directly from your attached Bengaluru and Coimbatore setup cost estimates:
+
+Yard (updated to office/inspection bay): Your physical local Operations Hub (1,000–1,500 sq. ft. office + drive-in parking bay) where drivers bring their vehicles for physical inspection, KYC document verification (DL, RC, insurance), and ID badge issuance.
+
+Dispatch Lab (updated to PCs & test phones): Your Operations Command Center hardware (dispatcher PCs, dual monitors, 50"–55" live fleet radar TV, document/ID printers, UPS backup) plus the mobile QA testing phones (budget Android & iOS devices with local SIMs) used to field-test the apps across Bengaluru and Coimbatore.
+
+2. Slide #9 — Making it editable in PPTX
+Slide 9 was previously tagged as a chart-container, which caused the PPTX exporter to flatten it into a static image. I removed the chart-container wrapper so all four budget phases, amounts, and percentages now export as native, editable text in PowerPoint and LibreOffice Impress.
+
+3. Slide #12 — What does "(2× Ramp)" mean?
+It referred to the Year-1 operating loss (-₹0.95 Cr) while the business is ramping up under the 2× buffered monthly operating cost (₹11L/month) you requested.
+
+Because you pay staff, rent, and cloud expenses from Day 1 while daily bookings are still growing toward the 1,450 trips/day breakeven point, Year 1 has an expected initial burn of ₹0.95 Cr before turning profitable (+₹1.02 Cr) in Year 2. I renamed this to -₹0.95 Cr (Launch Burn) for clarity.
+
+4. Slide #13 — Plain-English Explanation of the Investor Deal & Returns
+I also simplified the slide text itself, and here is what every number means in everyday terms:
+
+What the investor puts in (₹4.50 Cr): The investor gives Logi-X ₹4.50 Crore to build the software, set up Bengaluru & Coimbatore, and fund operations until profitable.
+
+What the investor gets today (25% ownership): We value Logi-X at ₹13.5 Cr before the investment ("Pre-Money"). Once the investor adds ₹4.5 Cr in cash, the total company value becomes ₹18 Cr (13.5 + 4.5). Since 4.5 ÷ 18 = 25%, the investor owns 25% of Logi-X.
+
+What the company is worth in Year 3 (₹63 Cr – ₹90 Cr): By Year 3, Logi-X earns ₹10.85 Cr in annual platform fees and ₹2.71 Cr in net profit. Fast-growing tech logistics startups are typically valued at 6×–8× annual revenue (or ~23×–30× net profit), putting Logi-X's Year-3 value between ₹63 Cr and ₹90 Cr.
+
+What the investor makes back (3.5× – 5× Return / 52%–71% yearly growth):
+
+The investor's 25% share of a ₹63 Cr–₹90 Cr company is worth ₹15.8 Cr to ₹22.5 Cr.
+
+Compared to their original ₹4.5 Cr check, they multiply their money 3.5 to 5 times in 3 years (called MOIC — Multiple on Invested Capital), which works out to 52% to 71% compounded annual return (called IRR — Internal Rate of Return).
+
+Built-In Safety Net: Because we buffered setup costs by 3× and monthly operating costs by 2×—and we don't buy or own any trucks—the investor's downside risk is tightly protected.

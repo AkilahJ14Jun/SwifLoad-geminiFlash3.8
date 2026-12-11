@@ -42,6 +42,9 @@ import {
   Globe,
   Building2,
   Save,
+  Trash2,
+  Power,
+  CarFront,
 } from 'lucide-react';
 import { useLogistics } from '@/context/LogisticsContext';
 import {
@@ -58,6 +61,7 @@ import {
   IncentiveSlab,
   DriverCancellationReason,
   BrandConfig,
+  DriverPartner,
 } from '@/types/logistics';
 import { DEFAULT_BRAND_CONFIG } from '@/lib/data';
 import { calculateSlabDistanceFare } from '@/lib/pricing';
@@ -70,11 +74,16 @@ export default function AdminPortal() {
     setAdminRole,
     trips,
     drivers,
+    driverGroups,
     vehicleConfigs,
     serviceZones,
     assignDriver,
     approveDriverKyc,
     rejectDriverKyc,
+    registerDriver,
+    updateDriverProfileDetails,
+    toggleDriverOnline,
+    deleteFleetVehicle,
     updateVehicleConfig,
     updateServiceZone,
     addAdminNote,
@@ -114,6 +123,7 @@ export default function AdminPortal() {
     | 'dashboard'
     | 'live-board'
     | 'fleet-map'
+    | 'fleet-management'
     | 'drivers-kyc'
     | 'customer-categories'
     | 'slab-rates'
@@ -154,6 +164,40 @@ export default function AdminPortal() {
   // Edit Vehicle Pricing / Zone Modal
   const [editingVehicle, setEditingVehicle] = useState<VehicleConfig | null>(null);
   const [editingZone, setEditingZone] = useState<ServiceZone | null>(null);
+
+  // Vehicle Fleet Management State
+  const [fleetSearchQuery, setFleetSearchQuery] = useState<string>('');
+  const [fleetCategoryFilter, setFleetCategoryFilter] = useState<string>('ALL');
+  const [fleetStatusFilter, setFleetStatusFilter] = useState<string>('ALL');
+  const [fleetGroupFilter, setFleetGroupFilter] = useState<string>('ALL');
+  const [editingFleetDriver, setEditingFleetDriver] = useState<DriverPartner | null>(null);
+  const [confirmDeleteDriverId, setConfirmDeleteDriverId] = useState<string | null>(null);
+  const [showAddFleetModal, setShowAddFleetModal] = useState<boolean>(false);
+  const [newFleetForm, setNewFleetForm] = useState<{
+    name: string;
+    phone: string;
+    email: string;
+    vehicleCategory: VehicleCategory;
+    vehicleModel: string;
+    vehicleNumber: string;
+    groupId: string;
+    rcNumber: string;
+    licenseNumber: string;
+    insuranceNumber: string;
+    autoVerifyKyc: boolean;
+  }>({
+    name: '',
+    phone: '+91 ',
+    email: '',
+    vehicleCategory: 'tata_ace',
+    vehicleModel: '',
+    vehicleNumber: 'TN-37-',
+    groupId: driverGroups[0]?.id || 'grp_cbe_central',
+    rcNumber: '',
+    licenseNumber: '',
+    insuranceNumber: '',
+    autoVerifyKyc: true,
+  });
 
   // Slab Rates Management State
   const [selectedSlabCustType, setSelectedSlabCustType] = useState<CustomerType>('regular');
@@ -380,6 +424,7 @@ export default function AdminPortal() {
           { id: 'dashboard', label: 'Operations Dashboard', icon: BarChart3 },
           { id: 'live-board', label: 'Live Bookings Board', icon: Truck, badge: activeTrips },
           { id: 'fleet-map', label: 'Live Fleet Radar', icon: MapPin },
+          { id: 'fleet-management', label: 'Vehicle Fleet', icon: CarFront, badge: drivers.length },
           { id: 'drivers-kyc', label: 'Driver Partners & KYC', icon: Users, badge: pendingKyc },
           { id: 'customer-categories', label: 'Customer Categories', icon: UserCheck },
           { id: 'slab-rates', label: 'Distance Slab Rates', icon: Calculator },
@@ -643,34 +688,351 @@ export default function AdminPortal() {
         {/* ================= 3. LIVE FLEET MAP ================= */}
         {adminTab === 'fleet-map' && (
           <div className="space-y-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-sm text-slate-900">Live Coimbatore Fleet Telematics</h3>
                 <p className="text-xs text-slate-500">
-                  Tracking {onlineDrivers} active online drivers and 5 designated service zones
+                  Tracking {onlineDrivers} active online drivers and {serviceZones.length} designated service zones across Coimbatore
                 </p>
               </div>
               <div className="flex items-center space-x-3 text-xs">
                 <div className="flex items-center space-x-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  <span className="text-slate-600">Online Drivers</span>
+                  <span className="text-slate-600 font-medium">Online Drivers ({onlineDrivers})</span>
                 </div>
                 <div className="flex items-center space-x-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                  <span className="text-slate-600">Service Zones</span>
+                  <span className="text-slate-600 font-medium">Service Zones ({serviceZones.length})</span>
+                </div>
+                <div className="flex items-center space-x-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  <span className="text-slate-600 font-medium">Coimbatore Hubs</span>
                 </div>
               </div>
             </div>
 
             <LeafletMap
+              center={{ lat: 11.0168, lng: 76.9558 }}
+              zoom={12}
               zones={serviceZones}
-              driver={{ lat: 12.9360, lng: 77.6240, label: 'Fleet Hub Koramangala' }}
-              pickup={{ lat: 12.9756, lng: 77.6066, label: 'Central Hub' }}
-              drop={{ lat: 12.9854, lng: 77.7289, label: 'East Hub ITPL' }}
-              className="h-[520px] w-full rounded-2xl border border-slate-200 shadow"
+              drivers={drivers.filter((d) => d.isOnline).map((d) => ({
+                lat: d.currentLocation.lat,
+                lng: d.currentLocation.lng,
+                label: d.name,
+                name: d.name,
+                vehicleModel: d.vehicleModel,
+                vehicleNumber: d.vehicleNumber,
+                currentStatus: d.currentStatus,
+                isOnline: d.isOnline,
+              }))}
+              pickup={{ lat: 11.0183, lng: 76.9634, label: 'Gandhipuram Central Logistics Hub' }}
+              drop={{ lat: 11.0284, lng: 77.0252, label: 'Peelamedu Tech Logistics Hub' }}
+              className="h-[560px] w-full rounded-2xl border border-slate-200 shadow-sm"
             />
           </div>
         )}
+
+        {/* ================= 3B. VEHICLE FLEET MANAGEMENT ================= */}
+        {adminTab === 'fleet-management' && (() => {
+          const filteredFleet = drivers.filter((d) => {
+            const q = fleetSearchQuery.trim().toLowerCase();
+            const matchesQuery =
+              !q ||
+              d.vehicleNumber.toLowerCase().includes(q) ||
+              d.vehicleModel.toLowerCase().includes(q) ||
+              d.name.toLowerCase().includes(q) ||
+              d.phone.toLowerCase().includes(q);
+            const matchesCategory = fleetCategoryFilter === 'ALL' || d.vehicleCategory === fleetCategoryFilter;
+            const matchesStatus =
+              fleetStatusFilter === 'ALL' ||
+              (fleetStatusFilter === 'ONLINE' && d.isOnline) ||
+              (fleetStatusFilter === 'OFFLINE' && !d.isOnline) ||
+              d.currentStatus === fleetStatusFilter;
+            const matchesGroup = fleetGroupFilter === 'ALL' || d.groupId === fleetGroupFilter;
+            return matchesQuery && matchesCategory && matchesStatus && matchesGroup;
+          });
+
+          const totalVehicles = drivers.length;
+          const activeOnlineCount = drivers.filter((d) => d.isOnline).length;
+          const busyCount = drivers.filter((d) => d.currentStatus === 'BUSY').length;
+          const verifiedCount = drivers.filter((d) => d.kycStatus === 'VERIFIED').length;
+
+          return (
+            <div className="space-y-5">
+              {/* Header & Actions */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900 flex items-center space-x-2">
+                    <CarFront className="w-4 h-4 text-emerald-600" />
+                    <span>Vehicle Fleet Registry &amp; Operations Management</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Manage registered fleet vehicles, reassign vehicle classes &amp; dispatch groups, toggle availability, or onboard new fleet units
+                  </p>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <button
+                    onClick={() => exportCsvData('drivers')}
+                    className="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 px-3.5 py-2 rounded-xl flex items-center space-x-1.5 border border-slate-200"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Export Fleet CSV</span>
+                  </button>
+                  <button
+                    onClick={() => setShowAddFleetModal(true)}
+                    className="text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl flex items-center space-x-1.5 shadow"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Fleet Vehicle</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Fleet KPIs */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Fleet Units</div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1">{totalVehicles}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{vehicleConfigs.length} vehicle classes</div>
+                </div>
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Online &amp; Available</div>
+                  <div className="text-2xl font-extrabold text-emerald-600 mt-1">{activeOnlineCount}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{totalVehicles - activeOnlineCount} offline / maintenance</div>
+                </div>
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">On Active Trip</div>
+                  <div className="text-2xl font-extrabold text-amber-600 mt-1">{busyCount}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{Math.max(0, activeOnlineCount - busyCount)} idle &amp; ready</div>
+                </div>
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">RC &amp; KYC Verified</div>
+                  <div className="text-2xl font-extrabold text-blue-600 mt-1">{verifiedCount}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{totalVehicles - verifiedCount} pending / rejected</div>
+                </div>
+              </div>
+
+              {/* Category Filter Pills */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => setFleetCategoryFilter('ALL')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                    fleetCategoryFilter === 'ALL'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  All Categories ({drivers.length})
+                </button>
+                {vehicleConfigs.map((vc) => {
+                  const count = drivers.filter((d) => d.vehicleCategory === vc.id).length;
+                  return (
+                    <button
+                      key={vc.id}
+                      onClick={() => setFleetCategoryFilter(vc.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                        fleetCategoryFilter === vc.id
+                          ? 'bg-emerald-600 text-white font-bold'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {vc.name.split('(')[0].trim()} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Search & Filter Toolbar */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                <div className="md:col-span-2 relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={fleetSearchQuery}
+                    onChange={(e) => setFleetSearchQuery(e.target.value)}
+                    placeholder="Search by plate (e.g. TN-37), model, driver name or phone..."
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <select
+                  value={fleetStatusFilter}
+                  onChange={(e) => setFleetStatusFilter(e.target.value)}
+                  className="p-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="ONLINE">Online Only</option>
+                  <option value="IDLE">Idle &amp; Ready</option>
+                  <option value="BUSY">On Trip (Busy)</option>
+                  <option value="OFFLINE">Offline / Maintenance</option>
+                </select>
+                <select
+                  value={fleetGroupFilter}
+                  onChange={(e) => setFleetGroupFilter(e.target.value)}
+                  className="p-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700"
+                >
+                  <option value="ALL">All Dispatch Groups</option>
+                  {driverGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.code} — {g.name.split('(')[0].trim()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Fleet Table */}
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                {filteredFleet.length === 0 ? (
+                  <div className="p-10 text-center text-xs text-slate-500">
+                    No vehicles match the selected filters.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                          <th className="py-3 px-4 font-bold">Vehicle &amp; Plate</th>
+                          <th className="py-3 px-4 font-bold">Category &amp; Capacity</th>
+                          <th className="py-3 px-4 font-bold">Assigned Driver</th>
+                          <th className="py-3 px-4 font-bold">Dispatch Group</th>
+                          <th className="py-3 px-4 font-bold">Status</th>
+                          <th className="py-3 px-4 font-bold">RC / KYC</th>
+                          <th className="py-3 px-4 font-bold text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredFleet.map((drv) => {
+                          const cat = vehicleConfigs.find((vc) => vc.id === drv.vehicleCategory);
+                          return (
+                            <tr key={drv.id} className="hover:bg-slate-50/70 transition-colors">
+                              <td className="py-3 px-4">
+                                <div className="font-mono font-extrabold text-slate-900 bg-slate-100 inline-block px-2 py-0.5 rounded border border-slate-200">
+                                  {drv.vehicleNumber}
+                                </div>
+                                <div className="text-slate-600 font-medium mt-1">{drv.vehicleModel}</div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="font-bold text-slate-800">{cat ? cat.name : drv.vehicleCategory}</div>
+                                {cat && (
+                                  <div className="text-[11px] text-slate-400">
+                                    Max {cat.capacityKg} kg • {cat.dimensions}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center space-x-2.5">
+                                  <img
+                                    src={drv.avatar}
+                                    alt={drv.name}
+                                    className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                                  />
+                                  <div>
+                                    <div className="font-bold text-slate-900">{drv.name}</div>
+                                    <div className="text-[11px] text-slate-500">
+                                      {drv.phone} • ★ {drv.rating.toFixed(2)} ({drv.totalTrips} trips)
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="font-semibold text-slate-700">{drv.groupName}</div>
+                                <div className="text-[11px] text-slate-400 truncate max-w-[200px]">{drv.locationRange}</div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center space-x-2">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                      !drv.isOnline || drv.currentStatus === 'OFFLINE'
+                                        ? 'bg-slate-200 text-slate-700'
+                                        : drv.currentStatus === 'BUSY'
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-emerald-100 text-emerald-800'
+                                    }`}
+                                  >
+                                    {drv.isOnline ? drv.currentStatus : 'OFFLINE'}
+                                  </span>
+                                  <button
+                                    onClick={() => toggleDriverOnline(drv.id)}
+                                    disabled={drv.currentStatus === 'BUSY'}
+                                    title={drv.isOnline ? 'Set Offline (Maintenance)' : 'Bring Online'}
+                                    className={`p-1 rounded-lg border transition-colors ${
+                                      drv.currentStatus === 'BUSY'
+                                        ? 'opacity-40 cursor-not-allowed border-slate-200 text-slate-400'
+                                        : drv.isOnline
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    <Power className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                    drv.kycStatus === 'VERIFIED'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : drv.kycStatus === 'REJECTED'
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {drv.kycStatus}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <div className="inline-flex items-center space-x-1.5">
+                                  <button
+                                    onClick={() => setEditingFleetDriver({ ...drv })}
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold inline-flex items-center space-x-1"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Edit</span>
+                                  </button>
+                                  {confirmDeleteDriverId === drv.id ? (
+                                    <div className="inline-flex items-center space-x-1">
+                                      <button
+                                        onClick={() => {
+                                          deleteFleetVehicle(drv.id);
+                                          setConfirmDeleteDriverId(null);
+                                        }}
+                                        className="px-2 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]"
+                                      >
+                                        Confirm
+                                      </button>
+                                      <button
+                                        onClick={() => setConfirmDeleteDriverId(null)}
+                                        className="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 font-semibold text-[11px]"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      onClick={() => setConfirmDeleteDriverId(drv.id)}
+                                      disabled={drv.currentStatus === 'BUSY'}
+                                      title={drv.currentStatus === 'BUSY' ? 'Cannot remove while on active trip' : 'Remove vehicle from fleet'}
+                                      className={`p-1.5 rounded-lg border ${
+                                        drv.currentStatus === 'BUSY'
+                                          ? 'opacity-40 cursor-not-allowed border-slate-200 text-slate-400'
+                                          : 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700'
+                                      }`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ================= 4. DRIVER PARTNERS & KYC ================= */}
         {adminTab === 'drivers-kyc' && (
@@ -3064,40 +3426,122 @@ export default function AdminPortal() {
         </div>
       )}
 
-      {/* ================= MODAL: EDIT VEHICLE PRICING ================= */}
+      {/* ================= MODAL: EDIT VEHICLE PRICING & SPECS ================= */}
       {editingVehicle && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
-            <h3 className="font-bold text-sm text-slate-900">Edit Pricing: {editingVehicle.name}</h3>
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900">Edit Vehicle Class: {editingVehicle.name}</h3>
+              <button onClick={() => setEditingVehicle(null)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-            <div className="space-y-2 text-xs">
+            <div className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700">Base Fare (₹)</label>
+                <label className="font-bold text-slate-700">Display Name</label>
                 <input
-                  type="number"
-                  value={editingVehicle.baseFare}
-                  onChange={(e) => setEditingVehicle({ ...editingVehicle, baseFare: Number(e.target.value) })}
-                  className="w-full p-2 bg-slate-50 border rounded-xl font-bold"
+                  type="text"
+                  value={editingVehicle.name}
+                  onChange={(e) => setEditingVehicle({ ...editingVehicle, name: e.target.value })}
+                  className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">Per Km Rate (₹)</label>
+                <label className="font-bold text-slate-700">Tagline / Description</label>
                 <input
-                  type="number"
-                  value={editingVehicle.perKmRate}
-                  onChange={(e) => setEditingVehicle({ ...editingVehicle, perKmRate: Number(e.target.value) })}
-                  className="w-full p-2 bg-slate-50 border rounded-xl font-bold"
+                  type="text"
+                  value={editingVehicle.tagline}
+                  onChange={(e) => setEditingVehicle({ ...editingVehicle, tagline: e.target.value })}
+                  className="w-full p-2 bg-slate-50 border rounded-xl mt-1"
                 />
               </div>
 
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">Max Capacity (kg)</label>
+                  <input
+                    type="number"
+                    value={editingVehicle.capacityKg}
+                    onChange={(e) => setEditingVehicle({ ...editingVehicle, capacityKg: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Cargo Dimensions</label>
+                  <input
+                    type="text"
+                    value={editingVehicle.dimensions}
+                    onChange={(e) => setEditingVehicle({ ...editingVehicle, dimensions: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl mt-1"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">Base Fare (₹)</label>
+                  <input
+                    type="number"
+                    value={editingVehicle.baseFare}
+                    onChange={(e) => setEditingVehicle({ ...editingVehicle, baseFare: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Included Base Km</label>
+                  <input
+                    type="number"
+                    value={editingVehicle.baseKm}
+                    onChange={(e) => setEditingVehicle({ ...editingVehicle, baseKm: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">Per Km (₹)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={editingVehicle.perKmRate}
+                    onChange={(e) => setEditingVehicle({ ...editingVehicle, perKmRate: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Helper Fee (₹)</label>
+                  <input
+                    type="number"
+                    value={editingVehicle.helperFee}
+                    onChange={(e) => setEditingVehicle({ ...editingVehicle, helperFee: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Wait/min (₹)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={editingVehicle.waitingChargePerMin}
+                    onChange={(e) => setEditingVehicle({ ...editingVehicle, waitingChargePerMin: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  />
+                </div>
+              </div>
+
               <div>
-                <label className="font-bold text-slate-700">Loading Helper Fee (₹)</label>
+                <label className="font-bold text-slate-700">Default Surge Multiplier</label>
                 <input
                   type="number"
-                  value={editingVehicle.helperFee}
-                  onChange={(e) => setEditingVehicle({ ...editingVehicle, helperFee: Number(e.target.value) })}
-                  className="w-full p-2 bg-slate-50 border rounded-xl font-bold"
+                  step="0.05"
+                  min="1.0"
+                  max="3.0"
+                  value={editingVehicle.surgeMultiplier}
+                  onChange={(e) => setEditingVehicle({ ...editingVehicle, surgeMultiplier: Number(e.target.value) })}
+                  className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
                 />
               </div>
             </div>
@@ -3116,7 +3560,379 @@ export default function AdminPortal() {
                 }}
                 className="flex-1 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold"
               >
-                Save Rates
+                Save Vehicle Config
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL: EDIT FLEET VEHICLE ================= */}
+      {editingFleetDriver && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900">
+                Manage Fleet Vehicle: {editingFleetDriver.vehicleNumber}
+              </h3>
+              <button onClick={() => setEditingFleetDriver(null)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">Registration Number</label>
+                  <input
+                    type="text"
+                    value={editingFleetDriver.vehicleNumber}
+                    onChange={(e) =>
+                      setEditingFleetDriver({ ...editingFleetDriver, vehicleNumber: e.target.value.toUpperCase() })
+                    }
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-mono font-bold mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Vehicle Category</label>
+                  <select
+                    value={editingFleetDriver.vehicleCategory}
+                    onChange={(e) =>
+                      setEditingFleetDriver({
+                        ...editingFleetDriver,
+                        vehicleCategory: e.target.value as VehicleCategory,
+                      })
+                    }
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  >
+                    {vehicleConfigs.map((vc) => (
+                      <option key={vc.id} value={vc.id}>
+                        {vc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700">Vehicle Make &amp; Model</label>
+                <input
+                  type="text"
+                  value={editingFleetDriver.vehicleModel}
+                  onChange={(e) => setEditingFleetDriver({ ...editingFleetDriver, vehicleModel: e.target.value })}
+                  className="w-full p-2 bg-slate-50 border rounded-xl font-semibold mt-1"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">Assigned Driver Name</label>
+                  <input
+                    type="text"
+                    value={editingFleetDriver.name}
+                    onChange={(e) => setEditingFleetDriver({ ...editingFleetDriver, name: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-semibold mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Driver Phone</label>
+                  <input
+                    type="text"
+                    value={editingFleetDriver.phone}
+                    onChange={(e) => setEditingFleetDriver({ ...editingFleetDriver, phone: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-semibold mt-1"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700">Operational Dispatch Group</label>
+                <select
+                  value={editingFleetDriver.groupId}
+                  onChange={(e) => {
+                    const grp = driverGroups.find((g) => g.id === e.target.value);
+                    setEditingFleetDriver({
+                      ...editingFleetDriver,
+                      groupId: e.target.value,
+                      groupName: grp ? grp.name : editingFleetDriver.groupName,
+                      locationRange: grp ? grp.locationRange : editingFleetDriver.locationRange,
+                    });
+                  }}
+                  className="w-full p-2 bg-slate-50 border rounded-xl font-semibold mt-1"
+                >
+                  {driverGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.code} — {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">Operational Status</label>
+                  <select
+                    value={editingFleetDriver.isOnline ? editingFleetDriver.currentStatus : 'OFFLINE'}
+                    onChange={(e) => {
+                      const val = e.target.value as 'IDLE' | 'BUSY' | 'OFFLINE';
+                      setEditingFleetDriver({
+                        ...editingFleetDriver,
+                        isOnline: val !== 'OFFLINE',
+                        currentStatus: val,
+                      });
+                    }}
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  >
+                    <option value="IDLE">ONLINE (IDLE)</option>
+                    <option value="BUSY">ONLINE (BUSY)</option>
+                    <option value="OFFLINE">OFFLINE / MAINTENANCE</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">RC / KYC Verification</label>
+                  <select
+                    value={editingFleetDriver.kycStatus}
+                    onChange={(e) =>
+                      setEditingFleetDriver({
+                        ...editingFleetDriver,
+                        kycStatus: e.target.value as 'PENDING' | 'VERIFIED' | 'REJECTED',
+                      })
+                    }
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  >
+                    <option value="VERIFIED">VERIFIED</option>
+                    <option value="PENDING">PENDING</option>
+                    <option value="REJECTED">REJECTED</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-2 pt-2">
+              <button
+                onClick={() => setEditingFleetDriver(null)}
+                className="flex-1 py-2 text-xs bg-slate-100 rounded-xl text-slate-600 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  updateDriverProfileDetails(editingFleetDriver.id, {
+                    vehicleNumber: editingFleetDriver.vehicleNumber,
+                    vehicleCategory: editingFleetDriver.vehicleCategory,
+                    vehicleModel: editingFleetDriver.vehicleModel,
+                    name: editingFleetDriver.name,
+                    phone: editingFleetDriver.phone,
+                    groupId: editingFleetDriver.groupId,
+                    groupName: editingFleetDriver.groupName,
+                    locationRange: editingFleetDriver.locationRange,
+                    isOnline: editingFleetDriver.isOnline,
+                    currentStatus: editingFleetDriver.currentStatus,
+                    kycStatus: editingFleetDriver.kycStatus,
+                  });
+                  setEditingFleetDriver(null);
+                }}
+                className="flex-1 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold"
+              >
+                Save Vehicle Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL: ADD FLEET VEHICLE ================= */}
+      {showAddFleetModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm text-slate-900">Onboard New Vehicle to Fleet</h3>
+              <button onClick={() => setShowAddFleetModal(false)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">Vehicle Category *</label>
+                  <select
+                    value={newFleetForm.vehicleCategory}
+                    onChange={(e) =>
+                      setNewFleetForm({ ...newFleetForm, vehicleCategory: e.target.value as VehicleCategory })
+                    }
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-bold mt-1"
+                  >
+                    {vehicleConfigs.map((vc) => (
+                      <option key={vc.id} value={vc.id}>
+                        {vc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Registration Plate *</label>
+                  <input
+                    type="text"
+                    placeholder="TN-37-XX-0000"
+                    value={newFleetForm.vehicleNumber}
+                    onChange={(e) =>
+                      setNewFleetForm({ ...newFleetForm, vehicleNumber: e.target.value.toUpperCase() })
+                    }
+                    className="w-full p-2 bg-slate-50 border rounded-xl font-mono font-bold mt-1"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700">Vehicle Make &amp; Model *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Tata Ace Gold / Mahindra Bolero"
+                  value={newFleetForm.vehicleModel}
+                  onChange={(e) => setNewFleetForm({ ...newFleetForm, vehicleModel: e.target.value })}
+                  className="w-full p-2 bg-slate-50 border rounded-xl mt-1"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">Driver Name *</label>
+                  <input
+                    type="text"
+                    placeholder="Full Name"
+                    value={newFleetForm.name}
+                    onChange={(e) => setNewFleetForm({ ...newFleetForm, name: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Driver Phone *</label>
+                  <input
+                    type="text"
+                    placeholder="+91 98422 00000"
+                    value={newFleetForm.phone}
+                    onChange={(e) => setNewFleetForm({ ...newFleetForm, phone: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl mt-1"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700">Dispatch Group</label>
+                <select
+                  value={newFleetForm.groupId}
+                  onChange={(e) => setNewFleetForm({ ...newFleetForm, groupId: e.target.value })}
+                  className="w-full p-2 bg-slate-50 border rounded-xl font-semibold mt-1"
+                >
+                  {driverGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.code} — {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="font-bold text-slate-700">RC No.</label>
+                  <input
+                    type="text"
+                    placeholder="TN37RC..."
+                    value={newFleetForm.rcNumber}
+                    onChange={(e) => setNewFleetForm({ ...newFleetForm, rcNumber: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">DL No.</label>
+                  <input
+                    type="text"
+                    placeholder="TN37DL..."
+                    value={newFleetForm.licenseNumber}
+                    onChange={(e) => setNewFleetForm({ ...newFleetForm, licenseNumber: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Insurance</label>
+                  <input
+                    type="text"
+                    placeholder="POL-..."
+                    value={newFleetForm.insuranceNumber}
+                    onChange={(e) => setNewFleetForm({ ...newFleetForm, insuranceNumber: e.target.value })}
+                    className="w-full p-2 bg-slate-50 border rounded-xl mt-1"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center space-x-2 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newFleetForm.autoVerifyKyc}
+                  onChange={(e) => setNewFleetForm({ ...newFleetForm, autoVerifyKyc: e.target.checked })}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="font-semibold text-slate-700">
+                  Immediately verify KYC &amp; activate vehicle online
+                </span>
+              </label>
+            </div>
+
+            <div className="flex items-center space-x-2 pt-2">
+              <button
+                onClick={() => setShowAddFleetModal(false)}
+                className="flex-1 py-2 text-xs bg-slate-100 rounded-xl text-slate-600 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (!newFleetForm.name.trim() || !newFleetForm.vehicleModel.trim() || !newFleetForm.vehicleNumber.trim()) {
+                    showToast('Please enter driver name, vehicle model, and registration number.');
+                    return;
+                  }
+                  const grp = driverGroups.find((g) => g.id === newFleetForm.groupId);
+                  registerDriver(
+                    {
+                      name: newFleetForm.name.trim(),
+                      phone: newFleetForm.phone.trim(),
+                      email: newFleetForm.email.trim() || `${newFleetForm.name.trim().toLowerCase().replace(/\s+/g, '.')}@swifload.test`,
+                      vehicleCategory: newFleetForm.vehicleCategory,
+                      vehicleModel: newFleetForm.vehicleModel.trim(),
+                      vehicleNumber: newFleetForm.vehicleNumber.trim().toUpperCase(),
+                      licenseNumber: newFleetForm.licenseNumber.trim() || 'PENDING-DL',
+                      rcNumber: newFleetForm.rcNumber.trim() || newFleetForm.vehicleNumber.trim().toUpperCase(),
+                      insuranceNumber: newFleetForm.insuranceNumber.trim() || 'PENDING-INS',
+                      aadhaarNumber: 'XXXX-XXXX-0000',
+                      accountName: newFleetForm.name.trim(),
+                      accountNumber: '000000000000',
+                      ifscCode: 'SBIN0000001',
+                      upiId: 'pending@upi',
+                    },
+                    {
+                      ...(grp ? { groupId: grp.id, groupName: grp.name, locationRange: grp.locationRange, currentLocation: grp.center } : {}),
+                      ...(newFleetForm.autoVerifyKyc ? { kycStatus: 'VERIFIED', isOnline: true, currentStatus: 'IDLE' } : {}),
+                    }
+                  );
+                  setShowAddFleetModal(false);
+                  setNewFleetForm({
+                    name: '',
+                    phone: '+91 ',
+                    email: '',
+                    vehicleCategory: 'tata_ace',
+                    vehicleModel: '',
+                    vehicleNumber: 'TN-37-',
+                    groupId: driverGroups[0]?.id || 'grp_cbe_central',
+                    rcNumber: '',
+                    licenseNumber: '',
+                    insuranceNumber: '',
+                    autoVerifyKyc: true,
+                  });
+                }}
+                className="flex-1 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold"
+              >
+                Add to Fleet
               </button>
             </div>
           </div>

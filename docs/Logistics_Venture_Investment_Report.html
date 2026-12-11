@@ -1,0 +1,239 @@
+Save the following as LogisticsVentureInvestment_Report.html using UTF-8 encoding, then open it in a browser. The report includes a print button if you also want to save a PDF. Financial figures are illustrative and should be checked against the cost estimates before investor circulation.
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Logistics Technology Platform — Investment Report</title>
+ <style>
+ - { box-sizing: border-box; }
+ body { margin: 0; background: #eef2f6; color: #263445;
+ font: 16px/1.6 Arial, sans-serif; }
+ main { max-width: 920px; margin: 28px auto; padding: 48px;
+ background: white; box-shadow: 0 4px 20px #0001; }
+ .toolbar { max-width: 920px; margin: 18px auto; text-align: right; }
+ button { background: #15324f; color: white; border: 0;
+ padding: 11px 16px; border-radius: 4px; cursor: pointer; }
+ .cover { padding: 50px 0; border-bottom: 4px solid #087f8c; }
+ .eyebrow { color: #087f8c; font-weight: bold; text-transform: uppercase;
+ letter-spacing: 1.5px; }
+ h1, h2, h3 { color: #15324f; }
+ h1 { font-size: 40px; line-height: 1.15; }
+ h2 { margin-top: 38px; padding-bottom: 8px;
+ border-bottom: 2px solid #dce4ec; }
+ .ask, .callout, .notice { padding: 18px; margin: 20px 0; }
+ .ask { background: #15324f; color: white; border-radius: 5px; }
+ .ask strong { display: block; font-size: 28px; }
+ .callout { background: #f1f7f8; border-left: 4px solid #087f8c; }
+ .notice { background: #fff6e5; border-left: 4px solid #d89922; }
+ table { width: 100%; border-collapse: collapse; margin: 18px 0;
+ font-size: 14px; }
+ th { background: #15324f; color: white; text-align: left; }
+ td, th { padding: 10px; border-bottom: 1px solid #dce4ec; }
+ tbody tr:nth-child(even) { background: #f6f8fa; }
+ .num { text-align: right; white-space: nowrap; }
+ .total td { font-weight: bold; background: #e8f1f5; }
+ footer { margin-top: 36px; padding-top: 16px;
+ border-top: 1px solid #dce4ec; color: #627387; font-size: 12px; }
+ @media print {
+ body { background: white; }
+ .toolbar { display: none; }
+ main { margin: 0; padding: 0; max-width: none; box-shadow: none; }
+ h2, h3 { break-after: avoid; }
+ tr, .notice, .callout { break-inside: avoid; }
+ @page { size: A4; margin: 18mm; }
+ }
+ @media (max-width: 650px) {
+ main { margin: 0; padding: 24px; }
+ h1 { font-size: 32px; }
+ }
+ </style>
+</head>
+<body>
+ <div class="toolbar">
+ <button onclick="window.print()">Print / Save as PDF</button>
+ </div>
+ <main>
+ <header class="cover">
+ <div class="eyebrow">Confidential · Preliminary Investment Proposal</div>
+ <h1>Logistics Technology Platform</h1>
+ <p>Bengaluru and Coimbatore launch</p>
+ <div class="ask">
+ Proposed funding requirement
+ <strong>₹3 crore</strong>
+ Subject to verified costs and cash-flow requirements
+ </div>
+ <p><strong>Prepared by:</strong> [Founder Name], [Company Name]<br>
+ <strong>Date:</strong> [Insert date] · <strong>Contact:</strong> [Email / Phone]</p>
+ </header>
+ <section>
+ <h2>Executive Summary</h2>
+ <p>[Company Name] proposes to develop and launch a logistics technology
+ platform for businesses with recurring shipment needs, initially in
+ Bengaluru and Coimbatore. The proposed platform brings together shipment
+ booking, partner workflows, delivery visibility and operational
+ reconciliation.</p>
+ <p>The company is seeking at least ₹3 crore for product development,
+ city setup and hardware, commercial launch, operating costs and working
+ capital. The final funding requirement should be confirmed using verified
+ vendor estimates and a monthly cash-flow forecast.</p>
+ <div class="callout"><strong>Investment case to substantiate:</strong>
+ customer demand, repeat usage, reliable service delivery and positive
+ contribution per shipment. These require supporting customer and pilot
+ evidence.</div>
+ </section>
+ <section>
+ <h2>Customer Opportunity and Proposed Product</h2>
+ <p>Customer discovery should test whether prospective businesses face
+ fragmented booking, limited shipment visibility, manual coordination or
+ difficult reconciliation. Treat these as hypotheses until supported by
+ customer evidence.</p>
+ <ul>
+ <li><strong>Customer interface:</strong> shipment requests, booking status,
+ notifications and delivery records.</li>
+ <li><strong>Partner workflow:</strong> assignment acceptance, status
+ updates and proof of delivery.</li>
+ <li><strong>Operations dashboard:</strong> assignment management,
+ exception handling, reporting and reconciliation.</li>
+ </ul>
+ <p>Prioritize a reliable core workflow and expand features only when
+ validated customer needs and operating capacity justify it.</p>
+ </section>
+ <section>
+ <h2>Commercial Model and Validation</h2>
+ <p>The initial model assumes a platform fee associated with completed
+ shipments. Confirm pricing, payment responsibilities and accounting
+ treatment before finalizing projections.</p>
+ <ul>
+ <li>Interview prospective customers in both cities and document shipment
+ frequency, costs, requirements and payment terms.</li>
+ <li>Seek pilot customers with defined commercial terms.</li>
+ <li>Obtain logistics-partner quotations and test service capacity.</li>
+ <li>Measure willingness to pay, retention, service quality and
+ contribution per shipment.</li>
+ </ul>
+ <div class="notice"><strong>Revenue definition:</strong> distinguish
+ company revenue from total shipment billings and pass-through payments to
+ logistics providers.</div>
+ </section>
+ <section>
+ <h2>Two-City Execution Plan</h2>
+ <table>
+ <thead><tr><th>Period</th><th>Focus</th><th>Decision gate</th></tr></thead>
+ <tbody>
+ <tr><td>Months 1–2</td><td>Customer discovery, scope, vendor and partner selection</td>
+ <td>Approved scope, verified budget and pilot commitments</td></tr>
+ <tr><td>Months 3–4</td><td>MVP development, testing and controlled pilots</td>
+ <td>Core workflows accepted and pilot results measured</td></tr>
+ <tr><td>Months 5–6</td><td>Phased commercial launch</td>
+ <td>Service readiness and support coverage</td></tr>
+ <tr><td>Months 7–9</td><td>Improve retention, reliability and unit economics</td>
+ <td>Repeat usage and validated acquisition channels</td></tr>
+ <tr><td>Months 10–12</td><td>Scale validated channels and review runway</td>
+ <td>Milestone-based growth decision</td></tr>
+ </tbody>
+ </table>
+ </section>
+ <section>
+ <h2>Funding Requirement and Illustrative Allocation</h2>
+ <p>The following planning allocation totals ₹300 lakh. It is illustrative,
+ not a verified extraction from vendor estimates.</p>
+ <table>
+ <thead><tr><th>Use of funds</th><th class="num">₹ lakh</th></tr></thead>
+ <tbody>
+ <tr><td>Software development, testing and launch</td><td class="num">55</td></tr>
+ <tr><td>Bengaluru setup and hardware</td><td class="num">22</td></tr>
+ <tr><td>Coimbatore setup and hardware</td><td class="num">13</td></tr>
+ <tr><td>Payroll and people costs</td><td class="num">84</td></tr>
+ <tr><td>Sales, marketing and acquisition</td><td class="num">30</td></tr>
+ <tr><td>City operations, administration and support</td><td class="num">24</td></tr>
+ <tr><td>Cloud, tools and security</td><td class="num">12</td></tr>
+ <tr><td>Legal, accounting, insurance and compliance</td><td class="num">6</td></tr>
+ <tr><td>Contingency reserve</td><td class="num">18</td></tr>
+ <tr><td>Working-capital and settlement reserve</td><td class="num">36</td></tr>
+ <tr class="total"><td>Total proposed allocation</td><td class="num">300</td></tr>
+ </tbody>
+ </table>
+ <p>Verify quotations, tax treatment, payment milestones, recurring costs,
+ working-capital needs and any duplicated items. Confirm whether the
+ verified requirement is above or below ₹3 crore.</p>
+ </section>
+ <section>
+ <h2>Illustrative Unit Economics</h2>
+ <table>
+ <thead><tr><th>Metric</th><th class="num">Assumption</th></tr></thead>
+ <tbody>
+ <tr><td>Platform revenue per completed shipment</td><td class="num">₹120</td></tr>
+ <tr><td>Variable platform cost per shipment</td><td class="num">₹65</td></tr>
+ <tr><td>Contribution per shipment</td><td class="num">₹55</td></tr>
+ <tr><td>Monthly fixed operating expenditure</td><td class="num">₹13,00,000</td></tr>
+ <tr class="total"><td>Approximate monthly operating breakeven volume</td>
+ <td class="num">23,637 shipments</td></tr>
+ </tbody>
+ </table>
+ <p>Calculation: ₹13,00,000 ÷ ₹55 contribution per shipment, rounded up.
+ These are illustrative assumptions, not a customer-backed forecast.
+ Include all shipment-linked costs when calculating contribution.</p>
+ <div class="notice"><strong>Important:</strong> Monthly operating
+ breakeven does not recover prior operating losses or initial development
+ costs, and does not by itself establish positive cash flow.</div>
+ </section>
+ <section>
+ <h2>Risks and Investor Reporting</h2>
+ <ul>
+ <li><strong>Demand risk:</strong> use paid pilots and stage spending against
+ repeat usage.</li>
+ <li><strong>Development risk:</strong> define milestones, acceptance tests,
+ change control and source-code access.</li>
+ <li><strong>Margin risk:</strong> review pricing and include transaction-linked
+ costs in unit economics.</li>
+ <li><strong>Working-capital risk:</strong> monitor settlement timing and
+ maintain rolling cash-flow forecasts.</li>
+ </ul>
+ <p>Proposed monthly reporting: cash balance and runway; active customers and
+ completed shipments by city; revenue and contribution; delivery performance;
+ receivables, payables and settlement exposure; product milestones and
+ material risks.</p>
+ </section>
+ <section>
+ <h2>Investment Proposal</h2>
+ <p>The company seeks discussions for a minimum ₹3 crore financing round.
+ The final amount, valuation, instrument, investor rights and disbursement
+ terms remain subject to verification, diligence and negotiation.</p>
+ <p>Capital is intended to support product completion, two-city operating
+ readiness, conversion of pilot demand into repeat activity and progress
+ toward improved unit economics.</p>
+ </section>
+ <section>
+ <h2>Due-Diligence Documents</h2>
+ <ul>
+ <li>Monthly financial model, cash-flow forecast and downside case.</li>
+ <li>Verified software and city setup cost estimates and vendor quotations.</li>
+ <li>Corporate records, ownership information and cap table.</li>
+ <li>Customer interviews, pilot agreements and verified commercial evidence.</li>
+ <li>Partner terms, product specification and technology documentation.</li>
+ <li>Team profiles, hiring plan and applicable legal and compliance review.</li>
+ </ul>
+ </section>
+ <section>
+ <h2>Investor Outreach</h2>
+ <p><strong>Subject:</strong> Funding proposal — [Company Name], logistics
+ technology platform</p>
+ <p>Dear [Investor Name],</p>
+ <p>We are building [Company Name], a logistics technology platform for
+ [target customer segment], with a proposed initial launch in Bengaluru and
+ Coimbatore. We are seeking at least ₹3 crore to support product development,
+ launch and an operating plan subject to verified costs.</p>
+ <p>We would welcome an opportunity to share our product, customer evidence
+ and supporting financial model. Our current progress includes [insert
+ verified progress].</p>
+ <p>Regards,<br><strong>[Founder Name]</strong><br>[Title], [Company Name]<br>
+ [Phone] · [Email]</p>
+ </section>
+ <footer>
+ Confidential · Preliminary proposal · Illustrative assumptions require
+ verification. Forward-looking objectives are not guarantees.
+ </footer>
+ </main>
+</body>
+</html>

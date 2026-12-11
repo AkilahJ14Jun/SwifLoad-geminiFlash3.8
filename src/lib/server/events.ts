@@ -17,6 +17,7 @@ export type EventType =
   | 'TRIP_CREATED'
   | 'TRIP_UPDATED'
   | 'DRIVER_UPDATED'
+  | 'DRIVER_DELETED'
   | 'WALLET_UPDATED'
   | 'CONFIG_UPDATED'
   | 'STATE_SYNC'

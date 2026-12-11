@@ -1,305 +1,288 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import 'leaflet/dist/leaflet.css';
+import L from 'leaflet';
 
-interface LeafletMapProps {
-  pickup?: { lat: number; lng: number; label?: string } | null;
-  drop?: { lat: number; lng: number; label?: string } | null;
-  driver?: { lat: number; lng: number; label?: string; vehicleCategory?: string; markerColor?: 'amber' | 'red' } | null;
+export interface LocationPoint {
+  lat: number;
+  lng: number;
+  label?: string;
+  name?: string;
+  vehicleCategory?: string;
+  vehicleModel?: string;
+  vehicleNumber?: string;
+  markerColor?: 'amber' | 'red';
+  currentStatus?: string;
+  isOnline?: boolean;
+}
+
+export interface LeafletMapProps {
+  /** Optional pickup location */
+  pickup?: LocationPoint | null;
+  /** Optional drop/delivery location */
+  drop?: LocationPoint | null;
+  /** Optional single driver/courier current GPS position */
+  driver?: LocationPoint | null;
+  /** Optional multiple fleet drivers for radar & telematics view */
+  drivers?: LocationPoint[];
+  /** Route orientation: connects driver->pickup or pickup->drop */
   targetDestination?: 'pickup' | 'drop';
+  /** Optional service zones for admin / operations */
   zones?: Array<{ id: string; name: string; center: { lat: number; lng: number }; radiusKm: number; isActive: boolean }>;
+  /** Optional interactive mode */
   interactive?: boolean;
   onMapClick?: (coords: { lat: number; lng: number }) => void;
-  className?: string;
-  zoom?: number;
+  /** Default map center when no coordinates are supplied (Coimbatore default: 11.0168, 76.9558) */
   center?: { lat: number; lng: number };
+  defaultCenter?: [number, number];
+  /** Default initial zoom level */
+  zoom?: number;
+  defaultZoom?: number;
+  /** Tailwind or CSS classes for container sizing */
+  className?: string;
+  /** Whether to auto-fit bounds on coordinate changes */
+  autoFitBounds?: boolean;
 }
 
 export default function LeafletMap({
   pickup,
   drop,
   driver,
+  drivers = [],
   targetDestination = 'pickup',
   zones = [],
   interactive = false,
   onMapClick,
-  className = 'h-72 w-full',
-  zoom = 12,
-  center = { lat: 11.0168, lng: 76.9558 }, // Coimbatore center (Tamil Nadu)
+  center,
+  defaultCenter = [11.0168, 76.9558], // Coimbatore, Tamil Nadu
+  zoom,
+  defaultZoom = 13,
+  className = 'h-64 w-full rounded-2xl',
+  autoFitBounds,
 }: LeafletMapProps) {
-  const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<any>(null);
-  const leafletLibRef = useRef<any>(null);
-
-  const staticMarkersRef = useRef<any[]>([]);
-  const driverMarkerRef = useRef<any>(null);
-  const routePolylineRef = useRef<any>(null);
-  const driverPolylineRef = useRef<any>(null);
-  const zoneCirclesRef = useRef<any[]>([]);
+  const mapRef = useRef<L.Map | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const markersRef = useRef<{ [key: string]: L.Marker | L.Polyline | L.Circle }>({});
   const hasFittedBoundsRef = useRef<boolean>(false);
+  const userInteractedRef = useRef<boolean>(false);
 
-  // 1. Initialize Map Instance Once
+  // 1. Initialize Map instance once on client mount
   useEffect(() => {
-    if (typeof window === 'undefined' || !mapContainerRef.current) return;
-    let isMounted = true;
+    if (!containerRef.current || mapRef.current) return;
 
-    import('leaflet').then((leafletModule) => {
-      if (!isMounted) return;
-      const L = leafletModule.default || leafletModule;
-      leafletLibRef.current = L;
+    const initialCenter: [number, number] = center
+      ? [center.lat, center.lng]
+      : defaultCenter;
+    const initialZoom = zoom ?? defaultZoom;
 
-      if (!mapInstanceRef.current && mapContainerRef.current) {
-        const map = L.map(mapContainerRef.current, {
-          center: [center.lat, center.lng],
-          zoom,
-          zoomControl: false,
-        });
-
-        // Professional, clean tile layer
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-          attribution: '&copy; OpenStreetMap &copy; CARTO',
-          subdomains: 'abcd',
-          maxZoom: 19,
-        }).addTo(map);
-
-        L.control.zoom({ position: 'bottomright' }).addTo(map);
-
-        if (interactive && onMapClick) {
-          map.on('click', (e: any) => {
-            onMapClick({ lat: e.latlng.lat, lng: e.latlng.lng });
-          });
-        }
-
-        mapInstanceRef.current = map;
-        renderStaticLayers();
-        renderDriverLayer();
-      }
+    const map = L.map(containerRef.current, {
+      center: initialCenter,
+      zoom: initialZoom,
+      zoomControl: true,
+      scrollWheelZoom: true,
+      dragging: true,
+      touchZoom: true,
+      doubleClickZoom: true,
     });
 
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    if (interactive && onMapClick) {
+      map.on('click', (e: L.LeafletMouseEvent) => {
+        onMapClick({ lat: e.latlng.lat, lng: e.latlng.lng });
+      });
+    }
+
+    // Retain user's manual zoom & pan position so re-renders don't reset view
+    map.on('zoomstart', () => {
+      userInteractedRef.current = true;
+    });
+    map.on('dragstart', () => {
+      userInteractedRef.current = true;
+    });
+
+    mapRef.current = map;
+
+    // Invalidate container size after mount layout
+    const timer = setTimeout(() => {
+      map.invalidateSize();
+    }, 200);
+
+    const handleResize = () => {
+      map.invalidateSize();
+    };
+    window.addEventListener('resize', handleResize);
+
     return () => {
-      isMounted = false;
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-      }
+      clearTimeout(timer);
+      window.removeEventListener('resize', handleResize);
+      map.remove();
+      mapRef.current = null;
     };
   }, []);
 
-  // Helper: Render Static Markers (Pickup, Drop, Zones)
-  const renderStaticLayers = () => {
-    const map = mapInstanceRef.current;
-    const L = leafletLibRef.current;
-    if (!map || !L) return;
+  // 2. React to coordinate changes: update markers, polylines, and bounds
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
 
-    // Clear previous static markers
-    staticMarkersRef.current.forEach((m) => m.remove());
-    staticMarkersRef.current = [];
-    if (routePolylineRef.current) {
-      routePolylineRef.current.remove();
-      routePolylineRef.current = null;
-    }
-    zoneCirclesRef.current.forEach((c) => c.remove());
-    zoneCirclesRef.current = [];
+    // Clear previous markers, circles & polylines
+    Object.values(markersRef.current).forEach((m) => m.remove());
+    markersRef.current = {};
 
-    // Render Service Zones
-    if (zones.length > 0) {
-      zones.forEach((zone) => {
+    const bounds: L.LatLngExpression[] = [];
+
+    // Red pulsing glow icon for Driver / Courier GPS (matching MicroService-SwiftLoad)
+    const driverIcon = L.divIcon({
+      className: 'driver-marker',
+      html: `<div style="background-color: #ef4444; width: 22px; height: 22px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(239, 68, 68, 0.8); display: flex; align-items: center; justify-content: center; color: white; font-size: 11px;">🚛</div>`,
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
+    });
+
+    // Emerald green icon for Pickup / Origin
+    const pickupIcon = L.divIcon({
+      className: 'pickup-marker',
+      html: `<div style="background-color: #10b981; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px rgba(16, 185, 129, 0.8); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">🟢</div>`,
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
+    });
+
+    // Electric blue icon for Drop / Destination
+    const dropIcon = L.divIcon({
+      className: 'drop-marker',
+      html: `<div style="background-color: #3b82f6; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px rgba(59, 130, 246, 0.8); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px;">🏁</div>`,
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
+    });
+
+    // Render Service Zones (if provided)
+    if (zones && zones.length > 0) {
+      zones.forEach((zone, idx) => {
         if (!zone.isActive) return;
         const circle = L.circle([zone.center.lat, zone.center.lng], {
           radius: zone.radiusKm * 1000,
           color: '#3b82f6',
           fillColor: '#93c5fd',
-          fillOpacity: 0.1,
+          fillOpacity: 0.12,
           weight: 1.5,
           dashArray: '4, 6',
         }).addTo(map);
-        circle.bindTooltip(zone.name, { permanent: false, direction: 'top' });
-        zoneCirclesRef.current.push(circle);
+        circle.bindTooltip(`<b>${zone.name}</b><br/>Radius: ${zone.radiusKm} km`, {
+          permanent: false,
+          direction: 'top',
+        });
+        markersRef.current[`zone_${zone.id || idx}`] = circle;
       });
     }
 
-    const pointsToFit: [number, number][] = [];
+    // Render Single Driver GPS Marker
+    if (driver) {
+      const isRed = driver.markerColor === 'red';
+      const drvMarker = L.marker([driver.lat, driver.lng], {
+        icon: isRed
+          ? driverIcon
+          : L.divIcon({
+              className: 'driver-marker',
+              html: `<div style="background-color: #f59e0b; width: 22px; height: 22px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px rgba(245, 158, 11, 0.8); display: flex; align-items: center; justify-content: center; color: white; font-size: 11px;">🚛</div>`,
+              iconSize: [22, 22],
+              iconAnchor: [11, 11],
+            }),
+        zIndexOffset: 1000,
+      })
+        .addTo(map)
+        .bindPopup(`<b>Driver Location (GPS)</b><br/>${driver.label || 'En route'}`);
+      markersRef.current['driver'] = drvMarker;
+      bounds.push([driver.lat, driver.lng]);
+    }
 
-    // Pickup Marker
+    // Render Multiple Fleet Drivers (Live Fleet Radar Telematics)
+    if (drivers && drivers.length > 0) {
+      drivers.forEach((d, idx) => {
+        const isBusy = d.currentStatus === 'BUSY';
+        const bg = isBusy ? '#ef4444' : '#f59e0b';
+        const shadow = isBusy ? 'rgba(239, 68, 68, 0.8)' : 'rgba(245, 158, 11, 0.8)';
+        const fleetIcon = L.divIcon({
+          className: 'fleet-driver-marker',
+          html: `<div style="background-color: ${bg}; width: 24px; height: 24px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 10px ${shadow}; display: flex; align-items: center; justify-content: center; color: white; font-size: 11px; cursor: pointer;">🚛</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+
+        const m = L.marker([d.lat, d.lng], { icon: fleetIcon, zIndexOffset: 500 })
+          .addTo(map)
+          .bindPopup(`
+            <div style="font-family: inherit; font-size: 12px; min-width: 150px; padding: 2px;">
+              <div style="font-weight: 700; color: #0f172a; margin-bottom: 2px;">${d.name || d.label || `Driver ${idx + 1}`}</div>
+              <div style="color: #64748b; font-size: 11px; margin-bottom: 4px;">${d.vehicleModel || 'Commercial Vehicle'} ${d.vehicleNumber ? `• ${d.vehicleNumber}` : ''}</div>
+              <span style="background-color: ${isBusy ? '#fee2e2' : '#fef3c7'}; color: ${isBusy ? '#991b1b' : '#92400e'}; padding: 2px 6px; border-radius: 9999px; font-weight: 600; font-size: 10px;">
+                ${d.currentStatus || 'ONLINE'}
+              </span>
+            </div>
+          `);
+        markersRef.current[`driver_${idx}`] = m;
+        bounds.push([d.lat, d.lng]);
+      });
+    }
+
+    // Render Pickup Marker
     if (pickup) {
-      const pIcon = L.divIcon({
-        className: 'custom-map-icon',
-        html: `
-          <div class="relative flex items-center justify-center">
-            <div class="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center shadow-lg border-2 border-white ring-2 ring-emerald-500/40 text-xs">
-              ●
-            </div>
-            <div class="absolute -bottom-6 whitespace-nowrap px-2 py-0.5 bg-slate-900 text-emerald-300 text-[10px] font-bold rounded shadow-md border border-emerald-500/30 pointer-events-none">
-              ${pickup.label || 'Pickup'}
-            </div>
-          </div>
-        `,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
-      });
-      const pMarker = L.marker([pickup.lat, pickup.lng], { icon: pIcon }).addTo(map);
-      staticMarkersRef.current.push(pMarker);
-      pointsToFit.push([pickup.lat, pickup.lng]);
+      const pMarker = L.marker([pickup.lat, pickup.lng], { icon: pickupIcon })
+        .addTo(map)
+        .bindPopup(`<b>Pickup:</b> ${pickup.label || 'Origin'}`);
+      markersRef.current['pickup'] = pMarker;
+      bounds.push([pickup.lat, pickup.lng]);
     }
 
-    // Drop Marker
+    // Render Drop Marker
     if (drop) {
-      const dIcon = L.divIcon({
-        className: 'custom-map-icon',
-        html: `
-          <div class="relative flex items-center justify-center">
-            <div class="w-8 h-8 rounded-full bg-rose-600 text-white font-bold flex items-center justify-center shadow-lg border-2 border-white ring-2 ring-rose-500/40 text-xs">
-              ■
-            </div>
-            <div class="absolute -bottom-6 whitespace-nowrap px-2 py-0.5 bg-slate-900 text-rose-300 text-[10px] font-bold rounded shadow-md border border-rose-500/30 pointer-events-none">
-              ${drop.label || 'Drop'}
-            </div>
-          </div>
-        `,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
-      });
-      const dMarker = L.marker([drop.lat, drop.lng], { icon: dIcon }).addTo(map);
-      staticMarkersRef.current.push(dMarker);
-      pointsToFit.push([drop.lat, drop.lng]);
+      const dMarker = L.marker([drop.lat, drop.lng], { icon: dropIcon })
+        .addTo(map)
+        .bindPopup(`<b>Drop:</b> ${drop.label || 'Destination'}`);
+      markersRef.current['drop'] = dMarker;
+      bounds.push([drop.lat, drop.lng]);
     }
 
-    // Static planned route line
-    if (pickup && drop) {
-      routePolylineRef.current = L.polyline(
-        [
-          [pickup.lat, pickup.lng],
-          [drop.lat, drop.lng],
-        ],
-        {
-          color: '#059669',
-          weight: 3.5,
-          opacity: 0.7,
-          dashArray: '5, 8',
-        }
-      ).addTo(map);
+    // Draw Dashed Route Polyline
+    const polylineCoords: [number, number][] = [];
+    if (driver && targetDestination === 'pickup' && pickup) {
+      polylineCoords.push([driver.lat, driver.lng], [pickup.lat, pickup.lng]);
+    } else if (driver && targetDestination === 'drop' && drop) {
+      polylineCoords.push([driver.lat, driver.lng], [drop.lat, drop.lng]);
+    } else if (pickup && drop) {
+      polylineCoords.push([pickup.lat, pickup.lng], [drop.lat, drop.lng]);
     }
 
-    // Fit bounds once or if pickup/drop set
-    if (!hasFittedBoundsRef.current && pointsToFit.length >= 2) {
-      try {
-        map.fitBounds(pointsToFit, { padding: [50, 50], maxZoom: 14 });
-        hasFittedBoundsRef.current = true;
-      } catch {}
-    } else if (!hasFittedBoundsRef.current && pointsToFit.length === 1) {
-      map.setView(pointsToFit[0], 13);
+    if (polylineCoords.length > 1) {
+      const routeLine = L.polyline(polylineCoords, {
+        color: '#10b981',
+        weight: 4,
+        dashArray: '6, 8',
+      }).addTo(map);
+      markersRef.current['route'] = routeLine;
+    }
+
+    // Auto-fit viewport to active points:
+    // When center is explicitly provided, respect center and do NOT auto-fit bounds unless autoFitBounds=true
+    const shouldFitBounds = autoFitBounds !== undefined
+      ? autoFitBounds
+      : (!center && (pickup || drop));
+
+    if (shouldFitBounds && bounds.length > 1 && !userInteractedRef.current && !hasFittedBoundsRef.current) {
+      map.fitBounds(L.latLngBounds(bounds), { padding: [40, 40] });
+      hasFittedBoundsRef.current = true;
+    } else if (center && !userInteractedRef.current && !hasFittedBoundsRef.current) {
+      map.setView([center.lat, center.lng], zoom ?? defaultZoom);
       hasFittedBoundsRef.current = true;
     }
-  };
-
-  // Helper: Live Driver Movement & Route Update (Uber-like)
-  const renderDriverLayer = () => {
-    const map = mapInstanceRef.current;
-    const L = leafletLibRef.current;
-    if (!map || !L) return;
-
-    if (!driver) {
-      if (driverMarkerRef.current) {
-        driverMarkerRef.current.remove();
-        driverMarkerRef.current = null;
-      }
-      if (driverPolylineRef.current) {
-        driverPolylineRef.current.remove();
-        driverPolylineRef.current = null;
-      }
-      return;
-    }
-
-    const driverLatLng: [number, number] = [driver.lat, driver.lng];
-
-    const isRed = driver.markerColor === 'red';
-    const pingBg = isRed ? 'bg-red-500' : 'bg-amber-400';
-    const dotBg = isRed ? 'bg-red-600' : 'bg-amber-500';
-    const iconBorder = isRed ? 'border-red-500 ring-red-500/30' : 'border-amber-400 ring-amber-400/25';
-    const textStyle = isRed ? 'text-red-300 border-red-500/50 bg-red-950/95' : 'text-amber-300 border-amber-400/40 bg-slate-900/95';
-    const circleBg = isRed ? 'bg-red-950 text-red-300' : 'bg-slate-950 text-amber-300';
-
-    const drvIcon = L.divIcon({
-      className: 'leaflet-driver-marker',
-      html: `
-        <div class="relative flex items-center justify-center">
-          <span class="absolute -top-1 -right-1 flex h-3 w-3">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full ${pingBg} opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-3 w-3 ${dotBg}"></span>
-          </span>
-          <div class="w-10 h-10 rounded-full ${circleBg} font-bold flex items-center justify-center shadow-2xl border-2 ${iconBorder} ring-4 text-base">
-            🚚
-          </div>
-          <div class="absolute -bottom-6 whitespace-nowrap px-2 py-0.5 ${textStyle} text-[10px] font-black rounded-full shadow-lg border pointer-events-none">
-            ${driver.label || 'Driver (Live)'}
-          </div>
-        </div>
-      `,
-      iconSize: [40, 40],
-      iconAnchor: [20, 20],
-    });
-
-    // If marker exists, glide marker smoothly with setLatLng and update icon
-    if (driverMarkerRef.current) {
-      driverMarkerRef.current.setLatLng(driverLatLng);
-      driverMarkerRef.current.setIcon(drvIcon);
-    } else {
-      driverMarkerRef.current = L.marker(driverLatLng, {
-        icon: drvIcon,
-        zIndexOffset: 1000,
-      }).addTo(map);
-
-      // If map has not fitted bounds to include driver yet, fit all points
-      if (pickup) {
-        try {
-          const allPoints: [number, number][] = [driverLatLng, [pickup.lat, pickup.lng]];
-          if (drop) allPoints.push([drop.lat, drop.lng]);
-          map.fitBounds(allPoints, { padding: [50, 50], maxZoom: 14 });
-        } catch {}
-      } else if (!hasFittedBoundsRef.current) {
-        map.setView(driverLatLng, zoom || 13);
-        hasFittedBoundsRef.current = true;
-      }
-    }
-
-    // Live heading connection line (Driver ➔ Pickup or Driver ➔ Drop)
-    const destinationPoint = (targetDestination === 'drop' && drop) ? drop : pickup;
-    if (destinationPoint) {
-      const activeLegCoords: [number, number][] = [
-        driverLatLng,
-        [destinationPoint.lat, destinationPoint.lng],
-      ];
-      const legColor = targetDestination === 'drop' ? '#10b981' : '#f59e0b'; // Emerald if to drop, Amber if to pickup
-
-      if (driverPolylineRef.current) {
-        driverPolylineRef.current.setLatLngs(activeLegCoords);
-        driverPolylineRef.current.setStyle({ color: legColor });
-      } else {
-        driverPolylineRef.current = L.polyline(activeLegCoords, {
-          color: legColor,
-          weight: 4,
-          opacity: 0.9,
-          lineCap: 'round',
-        }).addTo(map);
-      }
-    }
-  };
-
-  // Update static markers whenever pickup, drop or zones change
-  useEffect(() => {
-    hasFittedBoundsRef.current = false;
-    renderStaticLayers();
-  }, [pickup?.lat, pickup?.lng, drop?.lat, drop?.lng, zones]);
-
-  // Update live driver marker whenever driver coordinates or target change
-  useEffect(() => {
-    renderDriverLayer();
-  }, [driver?.lat, driver?.lng, driver?.label, driver?.markerColor, targetDestination]);
+  }, [pickup, drop, driver, drivers, targetDestination, zones, center, zoom, defaultZoom, autoFitBounds]);
 
   return (
-    <div className={`relative overflow-hidden rounded-xl border border-gray-200 bg-slate-100 ${className}`}>
-      <div ref={mapContainerRef} className="h-full w-full z-0" />
+    <div className={`relative overflow-hidden ${className}`}>
+      <div ref={containerRef} className="w-full h-full min-h-[250px]" tabIndex={0} />
     </div>
   );
 }

@@ -2,6 +2,148 @@
 
 This document tracks all technical updates, architectural additions, and feature implementations made in each development session across any LLM model.
 
+## 📅 Session: 2026-12-11 (Operations Admin Console: Vehicle Fleet Management)
+
+### Objectives
+- Inspect `graphify-out/` (`GRAPH_REPORT.md`, `manifest.json`) to understand the current SwifLoad codebase architecture, state bridge, and API persistence.
+- Add full vehicle fleet management capabilities in the Operations Admin Console (`AdminPortal.tsx`), backed by server persistence and real-time SSE sync.
+
+### Bullet-Point Changes
+- **Admin Console Vehicle Fleet Tab & Modals ([`src/components/Admin/AdminPortal.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/components/Admin/AdminPortal.tsx)):**
+  - Added the **Vehicle Fleet** (`fleet-management`) navigation tab with live fleet count badge, KPI summary cards (Total Fleet Units, Online & Available, On Active Trip, RC & KYC Verified), clickable vehicle category filter pills, search (by plate, model, driver name, or phone), status/dispatch group filters, and CSV export.
+  - Added **Manage Fleet Vehicle** edit modal (`editingFleetDriver`) to update registration number, vehicle category, make/model, assigned driver name/phone, operational dispatch group, online/offline/busy status, and KYC verification status.
+  - Added **Onboard New Vehicle** modal (`showAddFleetModal`) to add new vehicles/drivers directly into the fleet with optional immediate KYC verification and online activation.
+  - Added quick online/offline availability toggle (`toggleDriverOnline`) and inline-confirmed vehicle removal (`deleteFleetVehicle`, guarded against removing vehicles on active `BUSY` trips).
+  - Enhanced the **Edit Vehicle Class** modal (`editingVehicle` in `pricing-zones`) to edit full `VehicleConfig` specs (`name`, `tagline`, `capacityKg`, `dimensions`, `baseFare`, `baseKm`, `perKmRate`, `waitingChargePerMin`, `helperFee`, `surgeMultiplier`).
+- **Context & Real-Time State Synchronization ([`src/context/LogisticsContext.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/context/LogisticsContext.tsx)):**
+  - Added `deleteFleetVehicle` to `LogisticsContextType` and exposed it via `LogisticsContext.Provider`.
+  - Updated `registerDriver` to accept optional `overrides?: Partial<DriverPartner>` and persist new vehicles to `POST /api/drivers`.
+  - Updated `updateVehicleConfig` to persist vehicle class changes to `POST /api/config` (`type: 'vehicleConfigs'`).
+  - Updated SSE event handlers for `DRIVER_UPDATED` (upsert), `DRIVER_DELETED`, and `CONFIG_UPDATED` (`vehicleConfigs`).
+- **Server API & Realtime Events ([`src/app/api/drivers/[id]/route.ts`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/app/api/drivers/[id]/route.ts), [`src/lib/server/events.ts`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/lib/server/events.ts)):**
+  - Added `DELETE` handler to `/api/drivers/[id]` to remove fleet vehicles from `swifload-db.json` and broadcast `DRIVER_DELETED`.
+  - Added `'DRIVER_DELETED'` to `EventType` in `src/lib/server/events.ts`.
+
+### Verification Status
+- Production Build: `npm run build` executed successfully (**Exit code 0**, 10/10 static pages generated, 0 TypeScript / lint errors).
+
+## 📅 Session: 2026-10-18 (Architecture Analysis: Customer, Driver, Admin Shared Database Topology)
+
+### Objectives
+- Analyze the `graphify-out` knowledge graph, AST links, community clusters, and hyperedges to understand the application architecture.
+- Verify whether the Customer App, Driver App, and Admin Portal components all write and synchronize to the same database.
+
+### Bullet-Point Changes
+- **Architecture & Knowledge Graph Verification ([`graphify-out/`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/graphify-out/)):**
+  - Inspected `GRAPH_REPORT.md` and `graph.json` god nodes (`useLogistics()`, `getDatabase()`, `saveDatabase()`, `DatabaseSchema`).
+  - Confirmed the hyperedge *Tripartite Logistics Marketplace Architecture* connects Customer App, Driver App, and Operations Admin Portal to the single shared server database module ([`src/lib/server/db.ts`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/lib/server/db.ts)) and central database file (`swifload-db.json`).
+  - Confirmed client-side state bridge ([`src/context/LogisticsContext.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/context/LogisticsContext.tsx)) exposes `useLogistics()`, which feeds all three sub-applications, persists to the common backend REST API (`/api/trips`, `/api/drivers`, `/api/wallets`, `/api/config`), and receives real-time synchronizations via SSE (`/api/events`).
+
+### Verification Status
+- Knowledge Graph Inspection: Verified against `graphify-out/GRAPH_REPORT.md`, `graphify-out/graph.json`, and backend route references. No source code changes required.
+
+
+## 📅 Session: 2026-10-17 (Live Fleet Radar Zoom & Coimbatore Location Resolution)
+
+### Objectives
+- Resolve issue where admin was unable to zoom and view the map on the 'Live Fleet Radar' page for Coimbatore location.
+- Replace legacy Bangalore placeholder coordinates in the Admin Portal with authentic Coimbatore logistics hubs and active online fleet telematics.
+- Prevent re-render auto-fit bounds overrides to allow free mouse scroll wheel, pinch, and button zooming.
+
+### Bullet-Point Changes
+- **Admin Portal Live Fleet Radar ([`src/components/Admin/AdminPortal.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/components/Admin/AdminPortal.tsx)):**
+  - Replaced hardcoded Bangalore coordinates (`lat: 12.9360, lng: 77.6240` Koramangala, etc.) that caused Leaflet to stretch bounds over 350 km and lock map view outside Coimbatore.
+  - Centered map on Coimbatore Central Hub (`lat: 11.0168, lng: 76.9558`) at default street/zone zoom level 12.
+  - Wired live online driver partners into the map using the new `drivers` prop, showing active positions across Coimbatore with dynamic amber/red status markers and interactive popups.
+  - Configured Coimbatore logistics hubs: Gandhipuram Central Hub (`lat: 11.0183, lng: 76.9634`) and Peelamedu Tech Hub (`lat: 11.0284, lng: 77.0252`).
+  - Added live driver count and zone indicators in the radar status card.
+- **Leaflet Map Interactive Zoom & Multi-Driver Support ([`src/components/Map/LeafletMap.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/components/Map/LeafletMap.tsx)):**
+  - Added `drivers` array prop with customized vehicle badges (`🚚`), vehicle models, and registration popups.
+  - Fixed zoom lock issue: tracked `userInteractedRef` on `zoomstart` and `dragstart` so component re-renders do not override or snap back the user's manual zoom level.
+  - Set `shouldFitBounds` to only auto-fit bounds when explicit `center` is not supplied or when `autoFitBounds` is explicitly specified.
+  - Added Leaflet `invalidateSize()` with a 200ms layout delay and window `resize` event listener to ensure all tile panes calculate container dimensions accurately.
+  - Enabled full interactive zooming options: `scrollWheelZoom: true`, `doubleClickZoom: true`, `touchZoom: true`, and `dragging: true`.
+
+### Verification Status
+- Production Build: `npm run build` executed successfully (**Exit code 0**, 10/10 static pages compiled, 0 TypeScript / lint errors).
+
+## 📅 Session: 2026-10-17 (Leaflet Map Synchronization with MicroService-SwiftLoad)
+
+### Objectives
+- Review `graphify-out` and the `leaflet-gps-map` skill in `MicroService-SwiftLoad` to understand how maps are implemented.
+- Synchronize map appearance and behavior in `SwifLoad-geminiFlash3.8` to match the exact styling, markers, tile layer, and route polylines of `MicroService-SwiftLoad`.
+
+### Bullet-Point Changes
+- **Leaflet Map Component ([`src/components/Map/LeafletMap.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/components/Map/LeafletMap.tsx)):**
+  - Updated tile layer to standard OpenStreetMap (`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`) with `attribution` and `maxZoom: 19`, matching `MicroService-SwiftLoad`.
+  - Replaced legacy marker badges with self-contained HTML/CSS `L.divIcon` implementations from `MicroService-SwiftLoad`:
+    - **Driver GPS Marker**: Glowing red `#ef4444` badge with white border and 🚛 emoji (`iconSize: [22, 22]`) with interactive popup `<b>Driver Location (GPS)</b>`.
+    - **Pickup Marker**: Glowing emerald `#10b981` badge with 🟢 emoji (`iconSize: [20, 20]`) with popup `<b>Pickup:</b> [label]`.
+    - **Drop Marker**: Glowing blue `#3b82f6` badge with 🏁 flag emoji (`iconSize: [20, 20]`) with popup `<b>Drop:</b> [label]`.
+  - Updated route polyline to emerald green (`#10b981`, weight 4, dashArray `'6, 8'`), dynamically connecting driver-to-pickup/drop or pickup-to-drop.
+  - Implemented dynamic auto-fit bounds (`map.fitBounds(..., { padding: [40, 40] })`) on coordinates update.
+  - Retained optional support for service zones circle overlays (`zones`) for Admin Portal compatibility.
+- **Global Leaflet Stylesheet ([`src/app/globals.css`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/app/globals.css)):**
+  - Imported `@import 'leaflet/dist/leaflet.css';` at top level to prevent unstyled tile stacking and misalignment.
+- **SSR-Safe Dynamic Import ([`src/components/Website/LiveTrackingModal.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/components/Website/LiveTrackingModal.tsx)):**
+  - Converted static `LeafletMap` import to Next.js dynamic import with `{ ssr: false }` and pulse loading skeleton, eliminating SSR `window is not defined` hazards.
+
+### Verification Status
+- Production Build: `npm run build` executed successfully (**Exit code 0**, 10/10 static pages compiled, 0 TypeScript / lint errors).
+
+## 📅 Session: 2026-10-14 (Generic Callback Page & Auth Callback Modernization)
+
+### Objectives
+- Create a generic `/callback` endpoint to handle redirects from payment gateways, OAuth SSO, KYC/verification services, and webhook event dispatchers.
+- Modernize the `/auth/callback` page with dynamic white-label brand configuration, token detection, pause/resume countdowns, and developer query inspection.
+
+### Bullet-Point Changes
+- **New Generic Callback URL Page ([`src/app/callback/page.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/app/callback/page.tsx)):**
+  - Built a comprehensive universal callback listener at route `/callback`.
+  - **Dynamic Category Auto-Detection**:
+    - **Payment Gateway**: Detects `type=payment`, `payment_id`, `razorpay_payment_id`, `stripe_session_id`, `txn_id`, `order_id`, and `amount`.
+    - **OAuth / SSO**: Detects `type=auth`, `code`, `access_token`, `token`, `id_token`.
+    - **Verification & KYC**: Detects `type=verification`, `doc_id`, `verification_id`.
+    - **Webhook / Events**: Detects `type=webhook`, `event_id`, `webhook_id`.
+    - **Universal Fallback**: Handles arbitrary third-party redirects and raw query inspection.
+  - **Intelligent Status & Diagnosis**: Maps `status`, `error`, `result` to appropriate status cards (Success, Pending, Failed, Info) with custom diagnostics.
+  - **Developer Parameter Inspector**: Collapsible inspection drawer with live badge count, per-parameter copy-to-clipboard, full payload JSON export, and quick test presets.
+  - **Auto-Redirect Engine**: 5-second countdown with Pause/Resume toggles, "Proceed Now" button, and target destination override (`redirect_url`, `return_to`, `next`).
+  - **Context-Aware Branding**: Integrated with `useLogistics()` (`brandConfig`) for app name, company name, default city, currency, and theme consistency.
+  - Next.js 14 `<Suspense>` wrapper for client-side search parameter parsing.
+- **Enhanced OAuth Callback Page ([`src/app/auth/callback/page.tsx`](file:///G:/bobby/GitHub/SwifLoad-geminiFlash3.8/src/app/auth/callback/page.tsx)):**
+  - Refactored hardcoded brand strings to dynamic `brandConfig` from `LogisticsContext`.
+  - Added support for direct `access_token` / `token` query parameters in addition to `code`.
+  - Added Pause/Resume countdown timer controls and instant navigation button.
+  - Added OAuth Query Inspector drawer with copyable token/state parameters.
+  - Linked bidirectional navigation with `/callback`.
+
+### Verification Status
+- Production Build: `npm run build` completed with **Exit code 0** (10/10 static pages compiled, 0 TypeScript / lint errors).
+- Route metrics:
+  - `○ /callback       6.46 kB   126 kB`
+  - `○ /auth/callback  4.15 kB   124 kB`
+
+
+
+## 📅 Session: 2026-10-14 (OAuth Callback Page)
+
+### Objectives
+- Add a dedicated OAuth 2.0 authentication callback page to handle SSO login redirects.
+
+### Changes
+- **Created** `src/app/auth/callback/page.tsx` — new Next.js page at route `/auth/callback`
+  - Reads `code`, `error`, and `error_description` query params from the OAuth redirect URL
+  - Shows three states: **Loading** (spinner + progress bar), **Success** (user info card + 5s auto-redirect countdown), **Error** (descriptive error with retry)
+  - Wrapped in `<Suspense>` as required by Next.js 14 for `useSearchParams()`
+  - Mock token-exchange stub with `TODO` comments for backend `/api/auth/exchange` integration
+  - Persists user info to `localStorage` keys `swifload_oauth_user` / `swifload_oauth_provider`
+  - Styled consistently with existing pages (dark `slate-950` theme, lucide-react icons, Tailwind)
+
+### Verification
+- `npm run build` — **Exit code 0**, 0 TypeScript / compilation errors
+- Route confirmed in build output: `○ /auth/callback  2.72 kB  97.7 kB`
+
 ## 📅 Session: 2026-10-14 (Codebase Knowledge Graph Refresh via Graphify)
 
 ### Objectives

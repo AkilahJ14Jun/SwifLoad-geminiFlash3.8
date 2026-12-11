@@ -139,7 +139,7 @@ interface LogisticsContextType {
   updateCustomerProfile: (updates: Partial<CustomerUser>) => void;
 
   // Driver Auth
-  registerDriver: (payload: RegisterDriverPayload) => string;
+  registerDriver: (payload: RegisterDriverPayload, overrides?: Partial<DriverPartner>) => string;
   loginDriver: (phone: string, otp: string) => boolean;
   logoutDriver: () => void;
 
@@ -158,6 +158,7 @@ interface LogisticsContextType {
   rejectDriverKyc: (driverId: string, reason: string) => void;
   requestDriverPayout: (driverId: string, amount: number) => boolean;
   updateVehicleConfig: (config: VehicleConfig) => void;
+  deleteFleetVehicle: (driverId: string) => void;
   updateServiceZone: (zone: ServiceZone) => void;
   addAdminNote: (tripId: string, note: string) => void;
   exportCsvData: (type: 'trips' | 'drivers' | 'finance' | 'referrals' | 'wallets') => void;
@@ -420,7 +421,14 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           } else if (payload.type === 'TRIP_UPDATED' && payload.data) {
             setTrips((prev) => prev.map((t) => (t.id === payload.data.id ? payload.data : t)));
           } else if (payload.type === 'DRIVER_UPDATED' && payload.data) {
-            setDrivers((prev) => prev.map((d) => (d.id === payload.data.id ? { ...d, ...payload.data } : d)));
+            setDrivers((prev) => {
+              const exists = prev.some((d) => d.id === payload.data.id);
+              return exists
+                ? prev.map((d) => (d.id === payload.data.id ? { ...d, ...payload.data } : d))
+                : [payload.data, ...prev];
+            });
+          } else if (payload.type === 'DRIVER_DELETED' && payload.data?.id) {
+            setDrivers((prev) => prev.filter((d) => d.id !== payload.data.id));
           } else if (payload.type === 'WALLET_UPDATED' && payload.data) {
             if (payload.data.entityType === 'customer' && payload.data.wallet) {
               setCurrentCustomer((prev) => ({ ...prev, wallet: payload.data.wallet }));
@@ -450,6 +458,8 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               setDriverLockouts(payload.data.driverLockouts);
             } else if (payload.data.type === 'brandConfig' && payload.data.brandConfig) {
               setBrandConfig(payload.data.brandConfig);
+            } else if (payload.data.type === 'vehicleConfigs' && payload.data.vehicleConfigs) {
+              setVehicleConfigs(payload.data.vehicleConfigs);
             }
           } else if (payload.type === 'STATE_SYNC' || payload.type === 'SYSTEM_RESET') {
             if (payload.data) {
@@ -1210,7 +1220,7 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Driver Registration & Auth
   const registerDriver = useCallback(
-    (payload: RegisterDriverPayload): string => {
+    (payload: RegisterDriverPayload, overrides?: Partial<DriverPartner>): string => {
       const driverId = `drv_${Date.now()}`;
       const driverRefCode = `DRV-${payload.name.split(' ')[0].toUpperCase()}-${Math.floor(10 + Math.random() * 90)}`;
 
@@ -1273,6 +1283,7 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           pendingPayout: 0,
           transactions: [],
         },
+        ...(overrides || {}),
       };
 
       // Handle driver referral bonus if referredByCode provided
@@ -1302,6 +1313,11 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       setDrivers((prev) => [newDriver, ...prev]);
       setSelectedDriverId(driverId);
+      fetch('/api/drivers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newDriver),
+      }).catch(() => {});
       showToast('Registration submitted! Account created under KYC verification.');
       return driverId;
     },
@@ -2750,15 +2766,37 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [showToast]
   );
 
-  // Update Vehicle Pricing
+  // Update Vehicle Pricing & Specs
   const updateVehicleConfig = useCallback(
     (newConfig: VehicleConfig) => {
-      setVehicleConfigs((prev) =>
-        prev.map((v) => (v.id === newConfig.id ? newConfig : v))
-      );
-      showToast(`Pricing updated for ${newConfig.name}`);
+      setVehicleConfigs((prev) => {
+        const updated = prev.map((v) => (v.id === newConfig.id ? newConfig : v));
+        fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'vehicleConfigs', vehicleConfigs: updated }),
+        }).catch(() => {});
+        return updated;
+      });
+      showToast(`Vehicle configuration updated for ${newConfig.name}`);
     },
     [showToast]
+  );
+
+  // Decommission / Remove Vehicle from Fleet
+  const deleteFleetVehicle = useCallback(
+    (driverId: string) => {
+      const target = drivers.find((d) => d.id === driverId);
+      if (!target) return;
+      if (target.currentStatus === 'BUSY') {
+        showToast(`Cannot remove ${target.vehicleNumber} while driver is on an active trip.`);
+        return;
+      }
+      setDrivers((prev) => prev.filter((d) => d.id !== driverId));
+      fetch(`/api/drivers/${driverId}`, { method: 'DELETE' }).catch(() => {});
+      showToast(`Vehicle ${target.vehicleNumber} (${target.name}) removed from fleet.`);
+    },
+    [drivers, showToast]
   );
 
   // Update Service Zone
@@ -3105,6 +3143,7 @@ export const LogisticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         rejectDriverKyc,
         requestDriverPayout,
         updateVehicleConfig,
+        deleteFleetVehicle,
         updateServiceZone,
         addAdminNote,
         exportCsvData,
